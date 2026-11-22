@@ -9,6 +9,7 @@ hook から次のように呼ぶ。
 start のたびに新しいトークンを状態ファイルへ書き、監視プロセスを切り離して起動する。
 監視プロセスは、起動直後に1回通知し、その後は状態ファイルのトークンが自分のものである間だけ再通知する。
 再通知は同じ応答待ちにつき最大 MAX_COUNT 回で打ち切る。
+バックグラウンドのセッションが completed になっていれば、通知しない。
 """
 
 import base64
@@ -25,6 +26,8 @@ STATE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cl
 FIRST_DELAY = int(os.environ.get("CLAUDE_WAIT_NOTIFY_FIRST", "180"))
 INTERVAL = int(os.environ.get("CLAUDE_WAIT_NOTIFY_INTERVAL", "180"))
 MAX_COUNT = int(os.environ.get("CLAUDE_WAIT_NOTIFY_MAX", "10"))
+# バックグラウンドのセッションで、state.json が done に書き換わるのを待つ秒数
+JOB_STATE_GRACE = 5
 
 KIND_LABEL = {"stop": "入力待ち", "permission": "権限の確認待ち", "question": "質問への回答待ち"}
 POWERSHELL_AUMID = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe"
@@ -73,16 +76,29 @@ $xml.LoadXml(@'
     )
 
 
+def job_done() -> bool:
+    """バックグラウンドのセッションが completed（jobs/<id>/state.json の state が done）か。"""
+    job_dir = os.environ.get("CLAUDE_JOB_DIR")
+    if not job_dir:
+        return False
+    try:
+        return json.loads((Path(job_dir) / "state.json").read_text()).get("state") == "done"
+    except (OSError, ValueError):
+        return False
+
+
 def watch(session_id: str, token: str) -> None:
     path = state_path(session_id)
-    if read_token(path) != token:
+    if os.environ.get("CLAUDE_JOB_DIR"):
+        time.sleep(JOB_STATE_GRACE)
+    if read_token(path) != token or job_done():
         return
     state = json.loads(path.read_text())
     project = Path(state.get("cwd") or "").name or "(unknown)"
     notify(f"Claude Code {KIND_LABEL.get(state['kind'], '応答待ち')}", f"{project}（session {session_id[:8]}）")
     for count in range(1, MAX_COUNT + 1):
         time.sleep(FIRST_DELAY if count == 1 else INTERVAL)
-        if read_token(path) != token:
+        if read_token(path) != token or job_done():
             return
         waited_min = int((time.time() - state["since"]) // 60)
         notify(
