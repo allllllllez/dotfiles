@@ -36,6 +36,8 @@ Cru は要約ではなく原文を読んで判断する。
 スレッドの件数を報告するときは、API の結果を jq で数えた値を書く。
 一覧は1スレッド1行にし、複数のスレッドを1行にまとめない。
 
+指摘の行番号は、投稿の計画に書く前に `grep -n` で確定し、その出力を計画に添える。
+
 ## GitHub Multi-Account Safety
 
 Before creating or editing issues, PRs, or comments via `gh`, verify the active account matches the intended identity:
@@ -43,6 +45,8 @@ Before creating or editing issues, PRs, or comments via `gh`, verify the active 
 - If multiple accounts are logged in and it's ambiguous which one should be used, ask the user before proceeding — do not rely on whichever account happens to be active by default.
 - The active account is shared across concurrent sessions and can change mid-session. Do not rely on a check made earlier in the session.
 - Every command that writes to GitHub (issue / PR / comment / review / resolve) must verify `gh api graphql -f query='{viewer{login}}'` equals the intended account inside the same command, and abort without writing if it does not.
+- worktree に入ったセッションでは、この確認の形が拒否されることがある。通る形と例外の扱いは、bash-tool-usage.md の「権限で拒否されうるコマンド」に従う。
+- セッションの最後に viewer を確認し、既定アカウントと違うなら、`! gh auth switch --user X` の行を最終報告の先頭に書く。Claude 側では戻さない。
 
 ユーザーが「ユーザーは X です」のようにアカウントを指定したときは、アカウント切り替えの依頼として扱う。
 最初の `gh` 呼び出しの前に `gh api graphql -f query='{viewer{login}}'` を実行し、X と違えば後続の `gh` を流さない。
@@ -51,6 +55,7 @@ Before creating or editing issues, PRs, or comments via `gh`, verify the active 
 
 セッションの最初の `gh` 呼び出しの前に、「viewer が X でなければ `gh auth switch --user X` を実行してから続行してよいか」を 1 回だけ聞く。
 承認を得たら、そのセッションの中で viewer の不一致を検出したときは、計画を出し直さず、切り替えて同じコマンドを再実行し、結果に「切り替えた」と書く。
+計画に切り替えを含めて得た y も、この承認として扱う。
 書き込みを伴うコマンドは、再実行の前にも viewer を同じコマンドの中で確かめる。
 承認がないときは、上の手順のとおり、計画を出して y/n を取る。
 
@@ -82,6 +87,10 @@ PR のレビューコメントは、作成者に頼む口調で書く（「〜�
 他の人も push するブランチでコミットや push を計画するときは、計画を出す前に
 `git fetch` を実行し、リモートとの差（`HEAD..origin/<branch>` の件数）を計画に書く。
 セッション開始時の git status は過去のスナップショットであり、リモートの現状を表さない。
+
+push のコマンドは、送り先を `git push origin <ローカルのブランチ>:<リモートのブランチ>` の形で必ず書く。
+送り先を省くと、追跡先の設定に送られる。EnterWorktree で origin/main から作ったブランチは origin/main を追うため、main に入る。
+push の計画には送り先のブランチ名を書き、送り先が main か master のときは push しない。
 
 ## Git Staging Preference
 

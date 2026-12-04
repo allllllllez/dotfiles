@@ -64,3 +64,6 @@ scripts/common/cron/ccusage-daily/node_modules/
 # ルートの .claude（プロジェクト固有設定）
 /.claude/
 AGENTS.md
+
+# Snowflake テンプレートから生成したアイコン（ブランド資産のため追跡しない）
+HOME/.claude/skills/drawio/assets/snowflake/
