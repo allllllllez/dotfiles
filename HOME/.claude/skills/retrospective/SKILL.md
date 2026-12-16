@@ -20,6 +20,7 @@ model: sonnet
 - 単発の質問応答、5往復未満のセッション。subagent を1本使うので割に合わない
 - 振り返るより先に直すべき不具合が残っている状態。先に直す
 - コードの書き方の学び。それは `/learn` の担当
+- 日次の振り返りを回す日の、個別のセッション。複数のセッションが同じ rules を並行して書き換え、作業ツリーの差分が混ざる
 
 ## 材料の取得
 
@@ -50,26 +51,30 @@ mtime や推測だけで候補を説明しない。
 「今日の振り返り」のように日付で頼まれたら、その日に更新された親セッションの JSONL を全プロジェクトから列挙する。
 
 ```bash
-D=$(date +%F)   # 対象日。別の日なら YYYY-MM-DD で指定する
-N=$(date -d "$D +1 day" +%F)
-find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -mindepth 2 -maxdepth 2 -name '*.jsonl' \
-  -newermt "$D" ! -newermt "$N" -printf '%TH:%TM %s %p\n' | sort
+D=2026-12-11            # 対象期間の開始日（ローカル）
+S=2026-12-10T15:00      # 開始（UTC）。ローカルが JST なら D の 0:00 は前日 15:00
+E=2026-12-12T15:00      # 終了（UTC、含まない）
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" -mindepth 2 -maxdepth 2 -name '*.jsonl' -newermt "$D" | while read -r f; do
+  jq -r -n --arg s "$S" --arg e "$E" --arg f "$f" '[inputs | .timestamp // empty] | (map(select(. >= $s and . < $e)) | length) as $n | select($n > 0) | "\($n)/\(length) \($f)"' "$f"
+done
 ```
 
 `-maxdepth 2` で `<session>/subagents/` 配下を除外する。subagent の起動と結果は親の JSONL に残るので、親だけで材料は足りる。
+`-newermt` は下限だけにする。上限を付けると、期間より後に書き込みのあったセッション（再開や進行中のもの）を落とす。
 
-対象日の列挙の直後に、`ls -d ~/.claude*` で別の設定ディレクトリを列挙し、実体が同じものは `readlink -f` で除いたうえで、同じ `find` を `-printf` だけで流して件数を取る（中身は読まない）。
+対象日の列挙の直後に、`ls -d ~/.claude*` で別の設定ディレクトリを列挙し、実体が同じものは `readlink -f` で除いたうえで、同じ `find` の `while` 以降を `-printf '%p\n'` に替えて件数を取る（中身は読まない）。
 件数は候補の提示に1行で添え、別の設定ディレクトリの記録を読むかどうかは、読む前に Cru に確認する。
 
 候補は、プロジェクト名、最初の実発言の冒頭 100 文字、サイズを添えて Cru に示し、対象を確定させてから抽出に進む。
-日付をまたいだセッションは mtime の日に入るので、前日から続くセッションが漏れていないかも確認する。
 
 抽出は、セッションごとに explorer subagent を1本ずつ、並列に起動して行う。
 件数は「Cru の実発言」を、文字列の text 型の発言で数える。`!` コマンド、その stdout、スラッシュコマンドの展開、他セッションの通知は含めない。
+ツール呼び出し数と実発言の件数は、内訳の和と合計が一致することを確かめてから返させる。
 報告の完了は末尾の完了記号（`#N times.`）で判定する。切れて見えたときは、再請求の前に、その explorer に完了記号を尋ねる。
 1本に複数セッションを読ませると、どの出来事がどのセッションのものかが要約で混ざる。
 explorer の並列起動は、1 回の応答につき 5 本までにする。20 本を 1 回の応答で起動すると、約半数がロック競合（Lock file is already being held）で失敗する。候補が 5 件を超えるときは、5 本ずつの応答に分け、計画の時点で各回の対象を示す。
-JSONL には複数日の記録が入る（前日以前に始まったセッションの継続や再開）。mtime で集めた候補には、対象日の記録が無いものが混ざる。explorer には対象日の範囲を UTC で渡し、範囲外を無視させる。範囲内に記録が無いセッションは、対象から外す。
+explorer への依頼文には、返却全体を 3000 文字以内にさせる。同時に届く通知の合計が 16000 文字を超えると本文ごと落ち、1 本が上限を超えて書くと末尾が切れる。5 本の並列では、1 本あたり 3000 文字を上限にする。
+JSONL には複数日の記録が入る（前日以前に始まったセッションの継続や再開）。explorer には対象日の範囲を UTC で渡し、範囲外を無視させる。
 
 ### 抽出
 
@@ -89,16 +94,25 @@ explorer subagent を1本起動し、jq で絞ってから読ませる。
   ツール結果が全件混ざり、避けたいコンテキスト膨張がそのまま起きる。
   `string` と `text` ブロックに絞ることで実発言だけが残る。
 
+- 作業の途中で届いた Cru の発言
+
+  ```bash
+  jq -r 'select(.type=="attachment" and .attachment.type=="queued_command" and .attachment.commandMode=="prompt") | .attachment.prompt' "$F"
+  ```
+
+  実行中のターンに割り込んだ発言は `type=="user"` に入らず、ここに残る。`commandMode` で絞らないと task-notification が混ざる。
+
 - Cru の選択（AskUserQuestion への回答）
 
   ```bash
   jq -r 'select(.type=="user") | .message.content | arrays | .[]
          | select(.type=="tool_result")
          | (.content | if type=="string" then . else ([.[]?|.text?]|join(" ")) end)
-         | select(test("have been answered"))' "$F"
+         | select(test("answered"))' "$F"
   ```
 
   回答は `tool_result` に入るため、実発言の抽出では拾えない。Cru の決定はここに残る。
+  自由記述（Other）で答えた回答は「The user answered:」で始まり、「have been answered」には一致しない。
 
 - ツール呼び出しの列
 
@@ -110,10 +124,10 @@ explorer subagent を1本起動し、jq で絞ってから読ませる。
   名前と対象パスのみ。入力全文は取らない。
 
 - 失敗の痕跡: `is_error` だけでは拾えない。パイプの末尾が成功すると `is_error` は false になり、エラー出力は stdout に混ざる。
-  `tool_result` の本文を `error|Invalid|denied|not found|No such file` で検索する
+  `tool_result` の本文のうち、先頭が `Exit code`、`<tool_use_error>`、`Permission to use`、`Error:` のものを取る。`Error:` は、パイプの末尾が成功して終了コードが 0 になった CLI の失敗（認証の失効など）を拾うために入れる。読み込んだ文書や過去の記録の引用に語が含まれるだけのものは、失敗ではない
 - 同一ファイルへの複数回編集
 - Cru の否定・訂正の語（違う、そうじゃない、やめて、戻して、指摘、ダメ）
-  語を含む発言は、直前の assistant 発言の冒頭 150 文字と並べて返させる。
+  語を含む発言は、親が同じ jq を `| head -40` で流し、直前の assistant 発言の冒頭 150 文字と並べて取る。
   否定の対象が assistant の振る舞いか、第三者の成果物（レビュー対象の PR、他人のコード）かは、親が並んだ 2 つを読んで決める。
 
 JSONL の `timestamp` は UTC である。subagent に手で +9 時間させず、次の式で JST に変換した値を返させる。式は依頼文にそのまま渡す。
@@ -125,6 +139,7 @@ JSONL の `timestamp` は UTC である。subagent に手で +9 時間させず�
 親は、返却の最初の時刻を、範囲内の最初のレコードの `.timestamp` の生値（UTC）と見比べる。同じ時刻なら UTC のまま返っているので、その報告の時刻は採用せず、式を渡して取り直す。
 
 subagent に返させるのは「依頼 → 実行 → やり直し」の事実の時系列と、やり直しが起きた箇所の一覧だけ。
+否定・訂正の語、失敗の痕跡、同一ファイルの編集回数、分岐は、explorer に返させず、親が取る。返却項目が 3000 文字に収まらないまま上限だけを書くと、explorer は上限を超えて書き、通知が切れる。
 評価と KPT の分類は返させない。それは親の仕事である。
 
 compact が走ったセッションでも JSONL には全記録が残る。コンテキストから消えた序盤も材料に入る。
