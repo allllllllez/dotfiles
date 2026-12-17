@@ -44,6 +44,8 @@ if (!apiKey) {
 
 接続名やプロファイル名の候補が要るときは、CLI の一覧（`snow connection list`、`aws configure list-profiles` など）を Cru に `!` で実行してもらって取る。
 認証情報のファイル（`connections.toml`、`~/.aws/credentials` など）は、見出しの行だけであっても読まない。
+remote の URL は、`git remote -v` を素で流さず、`git remote -v | sed -E 's#//[^@/]*@#//***@#'` で認証情報を伏せて表示する。
+push と fetch の出力も同じ sed を通す。URL にトークンが入っていたら、値を出さずに Cru へ報告する。
 
 ## Security Response Protocol
 
