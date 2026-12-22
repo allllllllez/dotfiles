@@ -125,10 +125,6 @@ Terraform関連の調査を行う際は、以下の順序で優先的に参照�
 - provider の認証設定（環境変数名、引数名）は「見慣れているから」で断定しない。
   provider のメジャーバージョンが変わっていれば慣習ごと変わる。
   新規リソースと同様に、書く前に公式ドキュメントを1回fetchする。
-- 非決定的関数（`GET_PRESIGNED_URL`、`CURRENT_TIMESTAMP` 等）を含むクエリを
-  Dynamic Table・Materialized View・Cortex Search Service など
-  インクリメンタル更新系オブジェクトのソースとして設計に組み込む前に、
-  対応可否を確認する。「宣言的で綺麗」だけを理由に推奨しない。
 
 ## Validation Tools
 
