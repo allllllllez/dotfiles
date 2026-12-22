@@ -1,33 +1,5 @@
 # Security Guidelines
 
-## Mandatory Security Checks
-
-Before ANY commit:
-- [ ] No hardcoded secrets (API keys, passwords, tokens)
-- [ ] All user inputs validated
-- [ ] SQL injection prevention (parameterized queries)
-- [ ] XSS prevention (sanitized HTML)
-- [ ] CSRF protection enabled
-- [ ] Authentication/authorization verified
-- [ ] Rate limiting on all endpoints
-- [ ] Error messages don't leak sensitive data
-
-## Secret Management
-
-```typescript
-// NEVER: Hardcoded secrets
-const hardcodedApiKey = "<YOUR_API_KEY>"
-```
-
-```typescript
-// ALWAYS: Environment variables
-const apiKey = process.env.OPENAI_API_KEY
-
-if (!apiKey) {
-  throw new Error('OPENAI_API_KEY not configured')
-}
-```
-
 ## 秘密情報を含む一時ファイル
 
 値を次のコマンドに渡すだけなら、ファイルに書かず、同じコマンドのパイプ（`| xargs` など）で渡す。
@@ -46,15 +18,6 @@ if (!apiKey) {
 認証情報のファイル（`connections.toml`、`~/.aws/credentials` など）は、見出しの行だけであっても読まない。
 remote の URL は、`git remote -v` を素で流さず、`git remote -v | sed -E 's#//[^@/]*@#//***@#'` で認証情報を伏せて表示する。
 push と fetch の出力も同じ sed を通す。URL にトークンが入っていたら、値を出さずに Cru へ報告する。
-
-## Security Response Protocol
-
-If security issue found:
-1. STOP immediately
-2. Use **security-reviewer** agent
-3. Fix CRITICAL issues before continuing
-4. Rotate any exposed secrets
-5. Review entire codebase for similar issues
 
 ## GitHub Agent Security Principles
 

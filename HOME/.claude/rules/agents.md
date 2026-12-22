@@ -7,30 +7,6 @@ CLAUDE.md の「探索の委譲」の対象モデルのとき、読み取り専�
 読み取りが8回を超えた時点で、計画に書いた判断が今も成り立つかを確かめる。
 親が一次情報を自分で読む必要がある場合（レビューの根拠にする差分や仕様など）は、「しない」と書き、その理由を添える。
 
-## Parallel Task Execution
-
-ALWAYS use parallel Task execution for independent operations:
-
-```markdown
-# GOOD: Parallel execution
-Launch 3 agents in parallel:
-1. Agent 1: Security analysis of auth.ts
-2. Agent 2: Performance review of cache system
-3. Agent 3: Type checking of utils.ts
-
-# BAD: Sequential when unnecessary
-First agent 1, then agent 2, then agent 3
-```
-
-## Multi-Perspective Analysis
-
-For complex problems, use split role sub-agents:
-- Factual reviewer
-- Senior engineer
-- Security expert
-- Consistency reviewer
-- Redundancy checker
-
 ## サブエージェント報告の転記
 
 サブエージェントの判定は、親が出す主張の根拠にならない。根拠は、判定が指している一次情報である。
