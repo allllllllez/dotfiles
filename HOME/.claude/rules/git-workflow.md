@@ -10,8 +10,6 @@
 
 Types: feat, fix, refactor, docs, test, chore, perf, ci
 
-Note: Attribution disabled globally via ~/.claude/settings.json.
-
 ## Pull Request Workflow
 
 When creating PRs:
@@ -114,25 +112,3 @@ push の計画には送り先のブランチ名を書き、送り先が main か
 If the user states during a session that they will handle `git add` themselves, treat it as a standing preference for the rest of that session:
 - Do not attempt `git add` again, even for a different/new set of files later in the same session.
 - When new changes need staging, ask the user to stage them rather than re-attempting the command.
-
-## Feature Implementation Workflow
-
-1. **Plan First**
-   - Use **planner** agent to create implementation plan
-   - Identify dependencies and risks
-   - Break down into phases
-
-2. **TDD Approach**
-   - Write tests first (RED)
-   - Implement to pass tests (GREEN)
-   - Refactor (IMPROVE)
-   - Verify 80%+ coverage
-
-3. **Code Review**
-   - Use **code-reviewer** agent immediately after writing code
-   - Address CRITICAL and HIGH issues
-   - Fix MEDIUM issues when possible
-
-4. **Commit & Push**
-   - Detailed commit messages
-   - Follow conventional commits format

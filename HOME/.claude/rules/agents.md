@@ -1,24 +1,5 @@
 # Agent Orchestration
 
-## Available Agents
-
-Located in `~/.claude/agents/`:
-
-| Agent | Purpose | When to Use |
-|-------|---------|-------------|
-| planner | Implementation planning | Complex features, refactoring |
-| code-reviewer | Code review | After writing code |
-| security-reviewer | Security analysis | Before commits |
-| explorer | Read-only investigation (path:line summary) | Multi-file reading, spec or log research |
-| scanner | Mechanical grep and counting | Enumerating occurrences, file listing |
-| quality-gate-keeper | Code quality checks (`claude-quality-gate/`) | Via `/quality-gate` |
-
-## Immediate Agent Usage
-
-**注意**: ユーザー確認後に実行すること
-1. Complex feature requests - Use **planner** agent
-2. Code just written/modified - Use **code-reviewer** agent
-
 ## 委譲の判断を計画に書く
 
 CLAUDE.md の「探索の委譲」の対象モデルのとき、読み取り専用の探索（複数ファイルの読み取り、Web リサーチ、ログ調査）の依頼を受けたら、
